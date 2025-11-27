@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lat/Lon Delta Radius Map | Fast Circle Radius Calculator</title>
+  <meta name="description" content="Interactive Leaflet map that lets you pick or geocode a point, enter one delta value, and instantly draw a circle using Haversine distance.">
+  <meta name="keywords" content="leaflet map, haversine distance, radius calculator, latitude longitude, draw circle">
+  <meta name="robots" content="index,follow">
+  <meta property="og:title" content="Lat/Lon Delta Radius Map">
+  <meta property="og:description" content="Tap the map or search a place, set a delta, and see the circle radius in meters and kilometers.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://www.openstreetmap.org/assets/osm_logo.svg">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Lat/Lon Delta Radius Map">
+  <meta name="twitter:description" content="Draw a circle from a delta in degrees using accurate Haversine math.">
+  <meta name="theme-color" content="#0b1021">
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  >
+  <style>
+    :root {
+      --bg: #0b1021;
+      --panel: #101735;
+      --accent: #5de4c7;
+      --text: #e9edf5;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at 20% 20%, #13204a, #0b1021 45%), radial-gradient(circle at 80% 0%, #1d345f, transparent 45%);
+      color: var(--text);
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    header {
+      padding: 18px clamp(16px, 3vw, 36px);
+      display: grid;
+      gap: 12px;
+      background: linear-gradient(135deg, #0d1530, #0b1021 70%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: 0.02em;
+    }
+    form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    input[type="text"],
+    input[type="number"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      outline: none;
+      transition: border 0.15s, box-shadow 0.15s;
+    }
+    input:focus {
+      border-color: rgba(93, 228, 199, 0.7);
+      box-shadow: 0 0 0 3px rgba(93, 228, 199, 0.18);
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    button {
+      padding: 11px 14px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #5de4c7, #4dcab1);
+      color: #082026;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s ease, box-shadow 0.15s ease;
+      box-shadow: 0 12px 30px rgba(93, 228, 199, 0.25);
+    }
+    button:hover { transform: translateY(-1px); }
+    button:active { transform: translateY(0); box-shadow: none; }
+    #map {
+      width: 100%;
+      height: calc(100vh - 190px);
+      min-height: 420px;
+    }
+    .status {
+      font-size: 14px;
+      color: var(--text);
+      opacity: 0.85;
+    }
+    .copy {
+      padding: 12px clamp(16px, 3vw, 36px) 0;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+    .copy h2 {
+      margin: 0 0 6px;
+      font-size: 16px;
+      color: var(--text);
+      letter-spacing: 0.01em;
+    }
+    .error { color: #f0b3b3; }
+    @media (max-width: 640px) {
+      #map { height: calc(100vh - 270px); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Lat/Lon Delta → Circle Radius</h1>
+    <form id="radius-form">
+      <label>
+        Latitude (center)
+        <input id="lat" type="number" step="0.000001" value="47.6205" required>
+      </label>
+      <label>
+        Longitude (center)
+        <input id="lon" type="number" step="0.000001" value="-122.3493" required>
+      </label>
+      <label style="flex: 1 1 260px;">
+        Geocode search
+        <div style="display:flex; gap:8px;">
+          <input id="search" type="text" placeholder="e.g. Seattle Space Needle" style="flex:1;">
+          <button id="geocode-btn" type="button" title="Geocode and fill lat/lon">Geocode</button>
+        </div>
+        <span class="hint">Uses Nominatim; fills the lat/lon boxes.</span>
+      </label>
+      <label>
+        Delta (degrees)
+        <input id="delta" type="number" step="0.0001" value="0.01">
+        <span class="hint">Used for both latitude and longitude offset.</span>
+      </label>
+      <button type="submit">Draw Circle</button>
+    </form>
+    <div class="status" id="status">Enter center lat/lon and deltas, then hit “Draw Circle”.</div>
+  </header>
+
+  <div class="copy">
+    <h2>How it works</h2>
+    <p>Pick a point by tapping the map or geocoding a place, enter one delta value used for both latitude and longitude, and the app computes the great-circle distance with the Haversine formula to draw your radius in meters and kilometers. Great for quick proximity checks, rough coverage planning, or visualizing search areas.</p>
+  </div>
+
+  <div id="map"></div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Lat/Lon Delta Radius Map",
+    "applicationCategory": "MapApplication",
+    "operatingSystem": "Any",
+    "description": "Interactive Leaflet map that converts a single latitude/longitude delta into a circle radius using the Haversine formula.",
+    "url": "http://localhost/index.html",
+    "creator": {
+      "@type": "Organization",
+      "name": "Leaflet demo"
+    },
+    "featureList": [
+      "Tap map to set center",
+      "Geocode search to fill lat/lon",
+      "Haversine radius calculation"
+    ]
+  }
+  </script>
+  <script>
+    const map = L.map('map', {
+      worldCopyJump: true,
+      zoomControl: true,
+    }).setView([20, 0], 2);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    let marker = null;
+    let circle = null;
+
+    async function geocode(query) {
+      const url = new URL('https://nominatim.openstreetmap.org/search');
+      url.searchParams.set('q', query);
+      url.searchParams.set('format', 'json');
+      url.searchParams.set('limit', '1');
+      const res = await fetch(url.toString(), {
+        headers: { 'Accept-Language': 'en', 'User-Agent': 'latlon-delta-demo/1.0' }
+      });
+      if (!res.ok) throw new Error('Geocoding failed');
+      const data = await res.json();
+      if (!data.length) throw new Error('No results found');
+      return {
+        lat: parseFloat(data[0].lat),
+        lon: parseFloat(data[0].lon),
+        display: data[0].display_name,
+      };
+    }
+
+    function haversineDistanceMeters(lat1, lon1, lat2, lon2) {
+      const toRad = deg => deg * Math.PI / 180;
+      const R = 6371000; // mean Earth radius in meters
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(a));
+    }
+
+    function updateStatus(message, isError = false) {
+      const el = document.getElementById('status');
+      el.textContent = message;
+      el.classList.toggle('error', isError);
+    }
+
+    function drawCircleFromInputs() {
+      const lat = parseFloat(document.getElementById('lat').value);
+      const lon = parseFloat(document.getElementById('lon').value);
+      const delta = parseFloat(document.getElementById('delta').value);
+      const deltaLat = delta;
+      const deltaLon = delta;
+
+      if ([lat, lon, deltaLat, deltaLon].some(Number.isNaN)) {
+        updateStatus('All fields must be valid numbers.', true);
+        return;
+      }
+
+      const radius = haversineDistanceMeters(lat, lon, lat + deltaLat, lon + deltaLon);
+
+      if (marker) marker.remove();
+      if (circle) circle.remove();
+
+      marker = L.marker([lat, lon]).addTo(map).bindPopup(`Lat ${lat.toFixed(5)}, Lon ${lon.toFixed(5)}`);
+      circle = L.circle([lat, lon], {
+        radius,
+        color: '#5de4c7',
+        fillColor: '#5de4c7',
+        fillOpacity: 0.18,
+        weight: 2,
+      }).addTo(map);
+
+      map.fitBounds(circle.getBounds(), { padding: [24, 24] });
+      updateStatus(`Center: ${lat.toFixed(5)}, ${lon.toFixed(5)}. Radius: ${(radius / 1000).toFixed(2)} km. Delta used: ${delta}.`);
+    }
+
+    document.getElementById('radius-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      drawCircleFromInputs();
+    });
+
+    map.on('click', (evt) => {
+      const { lat, lng } = evt.latlng;
+      document.getElementById('lat').value = lat.toFixed(6);
+      document.getElementById('lon').value = lng.toFixed(6);
+      drawCircleFromInputs();
+    });
+
+    document.getElementById('geocode-btn').addEventListener('click', async () => {
+      const query = document.getElementById('search').value.trim();
+      if (!query) {
+        updateStatus('Enter something to geocode.', true);
+        return;
+      }
+      updateStatus('Geocoding…');
+      try {
+        const hit = await geocode(query);
+        document.getElementById('lat').value = hit.lat.toFixed(6);
+        document.getElementById('lon').value = hit.lon.toFixed(6);
+        updateStatus(`Geocoded: ${hit.display}`);
+        drawCircleFromInputs();
+      } catch (err) {
+        console.error(err);
+        updateStatus(err.message || 'Geocoding failed.', true);
+      }
+    });
+  </script>
+</body>
+</html>
